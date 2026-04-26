@@ -1,0 +1,41 @@
+# PDF RAG 切片服务依赖
+
+# Web框架
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.5.0
+
+# PDF处理
+PyMuPDF>=1.23.0
+Pillow>=10.0.0
+numpy>=1.24.0
+
+# Token计数
+tiktoken>=0.5.0
+
+# HTTP客户端 (API调用)
+requests>=2.31.0
+httpx>=0.26.0
+
+# 日志
+structlog>=24.1.0
+
+# 异步支持
+aiofiles>=23.2.0
+
+# 测试
+pytest>=7.4.0
+pytest-asyncio>=0.23.0
+
+# ============================================================
+# LayoutV2 模型依赖 (本地运行时需要)
+# ============================================================
+# torch>=2.0.0
+# torchvision>=0.15.0
+# transformers>=4.30.0
+
+# ============================================================
+# 如果使用 MinerU LayoutV2，需要安装上述依赖并下载模型权重
+# 模型下载: huggingface.co/opendatalab/PDF-Extract-Kit-1.0
+# 只需下载 models/Layout/PP-DocLayoutV2 目录
+# ============================================================

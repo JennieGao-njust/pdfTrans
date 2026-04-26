@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PDF → 子 Chunk 流水线</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "dark",
+      flowchart: { curve: "basis", padding: 12 },
+      securityLevel: "loose",
+    });
+  </script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --border: #30363d;
+      --accent: #58a6ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 2rem 1.5rem 4rem;
+    }
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin: 0 0 0.5rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.75rem;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 2rem;
+    }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    h2 {
+      font-size: 1.1rem;
+      margin: 0 0 1rem;
+      color: var(--accent);
+    }
+    .mermaid {
+      display: flex;
+      justify-content: center;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 0.6rem 0.75rem;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: rgba(88, 166, 255, 0.12);
+      font-weight: 600;
+    }
+    tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    .one-liner {
+      font-size: 0.95rem;
+      padding: 1rem;
+      background: rgba(88, 166, 255, 0.08);
+      border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+    }
+    footer {
+      margin-top: 2rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    code { font-size: 0.85em; color: #79c0ff; }
+  </style>
+</head>
+<body>
+  <h1>PDF → 子 Chunk 技术流水线</h1>
+  <p class="sub">基于 <code>docs/spec.md</code> 与 <code>pdfslice</code> 实现整理 · 本地静态页</p>
+
+  <section>
+    <h2>流程图</h2>
+    <div class="mermaid">
+flowchart TB
+  A[PDF 文件] --> B[PyMuPDF: 渲染页图 + get_text dict]
+  B --> C[Layout: predict 每页 bbox/label/index]
+  C --> D[filter: header/footer/number → discarded_blocks]
+  D --> E[每页 _generate_source_blocks]
+  E --> F[bbox 对齐 PDF 文本 _extract_text_from_bbox]
+  E --> G{label}
+  G -->|inline_formula| H[VLM recognize_formula → spans/lines]
+  G -->|display_formula| I[FormulaSourceBlock + latex_spans]
+  G -->|table| J[VLM recognize_table → md/摘要/关键词]
+  G -->|image/chart| K[裁图 + VLM describe_image]
+  G -->|text/title/...| L[SourceBlock 纯文本]
+  H --> M[展平全文档块列表]
+  I --> M
+  J --> M
+  K --> M
+  L --> M
+  M --> N[build_section_path 标题栈 → section_path]
+  N --> O[merge_cross_page_blocks 同类型+同路径+跨页视觉连续]
+  O --> P[_generate_rag_units: derive_rag / table / image]
+  P --> Q[dynamic_split 仅可切类型如 text 超长]
+  Q --> R{块数变多?}
+  R -->|是| S[重算 _generate_rag_units]
+  R -->|否| T[inject_section_context embedding 前缀]
+  S --> T
+  T --> U[build_relationships prev/next]
+  U --> V[DocumentOutput: source_blocks + rag_units]
+    </div>
+  </section>
+
+  <section>
+    <h2>MinerU / middle_json 概念 ↔ 实现映射</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>MinerU / spec 概念</th>
+          <th>在你这套里的落点</th>
+          <th>说明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>block.index</code> 阅读顺序</td>
+          <td><code>_detect_layout</code> 里对 <code>layout_items</code> 按 <code>index</code> 排序</td>
+          <td>页内顺序；跨页靠后面 merge</td>
+        </tr>
+        <tr>
+          <td><code>lines</code> / <code>spans</code> 细粒度</td>
+          <td>行内公式路径有完整 <code>Line</code>+<code>Span</code>；普通块主要靠 <code>source_text</code> + bbox 对齐</td>
+          <td>与 spec「全量保留 middle_json」比，实现是混合：公式 span 全，正文以块级文本为主</td>
+        </tr>
+        <tr>
+          <td><code>type</code> / label</td>
+          <td><code>_map_label_to_block_type</code></td>
+          <td><code>text/title/table/image/display_formula/...</code> → <code>BlockType</code></td>
+        </tr>
+        <tr>
+          <td>行内公式不独立成块</td>
+          <td><code>inline_formula</code> → <code>BlockType.TEXT</code> + <code>INLINE_EQUATION</code></td>
+          <td>符合 spec</td>
+        </tr>
+        <tr>
+          <td>独立公式块</td>
+          <td><code>display_formula</code> → <code>INTERLINE_EQUATION</code> + <code>FormulaSourceBlock</code></td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td>表格子结构 body/caption/footnote</td>
+          <td>spec 有 <code>blocks[]</code>；当前以 <code>TableSourceBlock</code> + VLM 输出为主</td>
+          <td>若要对齐 spec 子块，需在建表阶段从 MinerU 结构灌入</td>
+        </tr>
+        <tr>
+          <td><code>discarded_blocks</code></td>
+          <td><code>filter_discarded_blocks</code> + <code>create_discarded_block</code></td>
+          <td>页眉页脚等</td>
+        </tr>
+        <tr>
+          <td>跨页段落/表</td>
+          <td><code>merge_cross_page_blocks</code> + 视觉连续 / <code>is_cross_page_table</code></td>
+          <td>先于 <code>dynamic_split</code></td>
+        </tr>
+        <tr>
+          <td>多版本文本</td>
+          <td><code>aggregate_spans</code> / <code>generate_multi_version_text</code> → <code>RagUnit</code></td>
+          <td>三字段：source / display / embedding</td>
+        </tr>
+        <tr>
+          <td>检索单元</td>
+          <td><code>derive_rag_unit</code> / <code>derive_table_rag_unit</code> / <code>derive_image_rag_unit</code></td>
+          <td>表/图有不同 embedding 策略</td>
+        </tr>
+        <tr>
+          <td>子 chunk</td>
+          <td><code>dynamic_split</code> → <code>split_block</code>（<code>_split_i</code>）→ 条件重算 <code>rag_units</code></td>
+          <td>子 chunk = 切分后的块对应的 <code>RagUnit</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>一句话结论（答辩用）</h2>
+    <p class="one-liner">
+      PDF → 页图与矢量文本 → Layout 定序与框 → bbox 抽文本 / VLM 补公式表图 → 章节路径 → 跨页合并 → 派生三层文本的 rag_units → 仅长文本动态切分得到子 chunk → 章节前缀与 prev/next。
+    </p>
+  </section>
+
+  <footer>
+    文件路径：<code>docs/pdfslice-pipeline.html</code> · 用浏览器直接打开即可（需联网加载 Mermaid CDN）
+  </footer>
+</body>
+</html>

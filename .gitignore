@@ -1,0 +1,121 @@
+# ==================== Python ====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ==================== 环境与配置 ====================
+# 环境变量文件 (包含敏感信息)
+.env
+.env.local
+.env.*.local
+
+# Conda环境
+envs/
+.conda/
+
+# ==================== IDE与编辑器 ====================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+
+# ==================== Vibecoding工具 ====================
+# Claude Code
+claude.md
+CLAUDE.md
+.claude/
+.claude*
+
+# Cursor
+.cursor/
+.cursor*
+
+# Windsurf
+.windsurf/
+.windsurf*
+
+# Copilot
+.github/copilot*
+
+# 其他AI辅助工具
+.aider*
+.gpt*
+
+# ==================== 模型与缓存 ====================
+# 模型文件
+models/
+*.pth
+*.ckpt
+*.pt
+*.onnx
+*.bin
+
+# Hugging Face缓存
+.cache/
+
+# ==================== 测试与覆盖率 ====================
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+
+# ==================== 日志与临时文件 ====================
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# 输出目录
+output/
+result/
+
+# ==================== 系统文件 ====================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ==================== Docker ====================
+.docker/
+
+# ==================== 其他 ====================
+# 大文件
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.gif
+*.zip
+*.tar.gz
+
+# 保留示例文件
+!test/
+!layout/image/
